@@ -102,6 +102,7 @@ def main() -> int:
 
     try:
         from pypdf import PdfReader, PdfWriter
+        from pypdf.generic import NameObject
     except ImportError:
         print("Missing dependency: install with 'python3 -m pip install pypdf reportlab'",
               file=sys.stderr)
@@ -129,6 +130,12 @@ def main() -> int:
             if size not in overlay_cache:
                 overlay_pdf = PdfReader(io.BytesIO(build_overlay(args, *size)))
                 overlay_cache[size] = overlay_pdf.pages[0]
+            # Give the page its own copy of its content first. merge_page
+            # rewrites /Contents in place, which would also stamp every other
+            # page that shares the same content stream or array.
+            contents = page.get_contents()
+            if contents is not None:
+                page[NameObject("/Contents")] = contents
             page.merge_page(overlay_cache[size], over=not args.under)
     with open(args.output, "wb") as fh:
         writer.write(fh)
