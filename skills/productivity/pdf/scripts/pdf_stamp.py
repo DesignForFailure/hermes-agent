@@ -123,7 +123,18 @@ def main() -> int:
     # drops. Merge onto the writer's pages: pypdf >= 7 refuses to merge onto
     # a page that is not attached to a writer.
     writer = PdfWriter()
-    writer.append(reader)
+    try:
+        writer.append(reader)
+    except Exception as exc:
+        # Some malformed files (a null in /Annots, a link action without /S, a
+        # direct field dictionary in /Fields) make append() fail. Copy page by
+        # page instead: the stamp still goes on, but form fields and the
+        # outline are not kept.
+        print(f"Warning: {type(exc).__name__}: {exc}; copied page by page, "
+              "form fields and outline not kept", file=sys.stderr)
+        writer = PdfWriter()
+        for page in reader.pages:
+            writer.add_page(page)
     overlay_cache: dict[tuple[float, float], object] = {}
     for idx, page in enumerate(writer.pages, start=1):
         if idx in pages:

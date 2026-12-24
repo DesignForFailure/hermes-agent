@@ -432,6 +432,64 @@ def test_stamp_keeps_form_fillable(built_form: Path, workdir: Path):
     assert fields["size"]["value"] == "large"
 
 
+@pytest.fixture(scope="module")
+def malformed_pdfs(workdir: Path) -> dict[str, Path]:
+    """Two-page files that break the PDF specification in ways found in practice."""
+    import io
+
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import (ArrayObject, DictionaryObject, NameObject, NullObject,
+                               RectangleObject, TextStringObject)
+    from reportlab.pdfgen import canvas
+
+    def two_pages() -> PdfWriter:
+        buf = io.BytesIO()
+        c = canvas.Canvas(buf, pagesize=(400, 400))
+        for i in range(2):
+            c.drawString(30, 350, f"Body {i + 1}")
+            c.showPage()
+        c.save()
+        return PdfWriter(clone_from=PdfReader(io.BytesIO(buf.getvalue())))
+
+    paths = {kind: workdir / f"malformed_{kind}.pdf"
+             for kind in ("null_annot", "action_without_s", "direct_field")}
+    w = two_pages()  # a null entry in a page's /Annots array
+    w.pages[0][NameObject("/Annots")] = ArrayObject([NullObject()])
+    w.write(str(paths["null_annot"]))
+    w = two_pages()  # a link whose action dictionary has no /S
+    w.add_annotation(page_number=0, annotation=DictionaryObject({
+        NameObject("/Type"): NameObject("/Annot"), NameObject("/Subtype"): NameObject("/Link"),
+        NameObject("/Rect"): RectangleObject([30, 300, 200, 330]),
+        NameObject("/A"): DictionaryObject({NameObject("/URI"): TextStringObject("https://example.invalid/")}),
+    }))
+    w.write(str(paths["action_without_s"]))
+    w = two_pages()  # a direct, not indirect, field dictionary in /AcroForm /Fields
+    w.root_object[NameObject("/AcroForm")] = DictionaryObject({
+        NameObject("/Fields"): ArrayObject([DictionaryObject({
+            NameObject("/FT"): NameObject("/Tx"), NameObject("/T"): TextStringObject("direct")})]),
+    })
+    w.write(str(paths["direct_field"]))
+    return paths
+
+
+@pytest.mark.parametrize("kind", ["null_annot", "action_without_s", "direct_field"])
+@pytest.mark.parametrize("script", ["pdf_stamp.py", "pdf_watermark.py"])
+def test_stamp_and_watermark_malformed_input(script: str, kind: str,
+                                             malformed_pdfs: dict[str, Path], workdir: Path):
+    if script == "pdf_stamp.py":
+        args = ["--text", "BADMARK62", "--x", "30", "--y", "200"]
+    else:
+        from reportlab.pdfgen import canvas
+        stamp = workdir / "malformed_wm.pdf"
+        c = canvas.Canvas(str(stamp), pagesize=(400, 400))
+        c.drawString(30, 200, "BADMARK62")
+        c.save()
+        args = ["--stamp", str(stamp)]
+    out = workdir / f"malformed_{kind}_{script}"
+    run(script, str(malformed_pdfs[kind]), "-o", str(out), *args)
+    assert _stamp_counts(out, "BADMARK62") == [1, 1]
+
+
 # --------------------------------------------------------- metadata + attachments
 
 def test_meta_set_and_clear(report_pdf: Path, workdir: Path):

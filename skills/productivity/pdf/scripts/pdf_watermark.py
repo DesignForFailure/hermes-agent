@@ -38,7 +38,18 @@ def main() -> int:
     stamp_page = PdfReader(args.stamp).pages[0]
 
     writer = PdfWriter()
-    writer.append(reader)
+    try:
+        writer.append(reader)
+    except Exception as exc:
+        # Some malformed files (a null in /Annots, a link action without /S, a
+        # direct field dictionary in /Fields) make append() fail. Copy page by
+        # page instead: the watermark still goes on, but form fields and the
+        # outline are not kept.
+        print(f"Warning: {type(exc).__name__}: {exc}; copied page by page, "
+              "form fields and outline not kept", file=sys.stderr)
+        writer = PdfWriter()
+        for page in reader.pages:
+            writer.add_page(page)
     for page in writer.pages:
         # Give the page its own copy of its content first. merge_page
         # rewrites /Contents in place, which would repeat the watermark on
