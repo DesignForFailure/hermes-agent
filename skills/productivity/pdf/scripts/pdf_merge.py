@@ -39,7 +39,9 @@ def main() -> int:
             writer.add_page(page)
             total += 1
         if args.bookmarks:
-            writer.add_outline_item(os.path.splitext(os.path.basename(path))[0], start)
+            # Keyword arguments: pypdf 7 deprecates positional ones here.
+            writer.add_outline_item(title=os.path.splitext(os.path.basename(path))[0],
+                                    page_number=start)
     with open(args.output, "wb") as fh:
         writer.write(fh)
     print(json.dumps({"output": args.output, "inputs": len(args.inputs), "page_count": total}))
