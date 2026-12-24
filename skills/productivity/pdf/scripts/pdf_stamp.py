@@ -119,12 +119,13 @@ def main() -> int:
         print(f"Error: {exc}", file=sys.stderr)
         return 4
 
+    # append() keeps the form fields and outline, which add_page() alone
+    # drops. Merge onto the writer's pages: pypdf >= 7 refuses to merge onto
+    # a page that is not attached to a writer.
     writer = PdfWriter()
+    writer.append(reader)
     overlay_cache: dict[tuple[float, float], object] = {}
-    for idx, page in enumerate(reader.pages, start=1):
-        # Merge onto the writer's copy: pypdf >= 7 refuses to merge onto a page
-        # that is not attached to a writer.
-        page = writer.add_page(page)
+    for idx, page in enumerate(writer.pages, start=1):
         if idx in pages:
             size = (float(page.mediabox.width), float(page.mediabox.height))
             if size not in overlay_cache:

@@ -407,6 +407,31 @@ def test_stamp_shared_content_once_per_page(shared_content_pdf: Path, workdir: P
     assert _stamp_counts(out, "SHAREDMARK31") == [1, 1, 1, 1]
 
 
+def test_watermark_shared_content_once_per_page(shared_content_pdf: Path, workdir: Path):
+    from reportlab.pdfgen import canvas
+    stamp = workdir / "shared_wm.pdf"
+    c = canvas.Canvas(str(stamp))
+    c.drawString(200, 400, "SHAREDWM58")
+    c.save()
+    out = workdir / "shared_watermarked.pdf"
+    run("pdf_watermark.py", str(shared_content_pdf), "--stamp", str(stamp), "-o", str(out))
+    assert _stamp_counts(out, "SHAREDWM58") == [1, 1, 1, 1]
+
+
+def test_stamp_keeps_form_fillable(built_form: Path, workdir: Path):
+    stamped = workdir / "built_form_stamped.pdf"
+    run("pdf_stamp.py", str(built_form), "-o", str(stamped),
+        "--text", "FORMSTAMP4", "--x", "300", "--y", "30")
+    vals = workdir / "stampedvals.json"
+    vals.write_text(json.dumps({"surname": "Smith", "size": "large"}), encoding="utf-8")
+    filled = workdir / "built_form_stamped_filled.pdf"
+    run("pdf_fill_form.py", str(stamped), "--fields-json", str(vals), "-o", str(filled))
+    fields = json.loads(run("pdf_read.py", str(filled), "--fields").stdout)["fields"]
+    assert set(fields) == {"surname", "agree", "color", "size"}
+    assert fields["surname"]["value"] == "Smith"
+    assert fields["size"]["value"] == "large"
+
+
 # --------------------------------------------------------- metadata + attachments
 
 def test_meta_set_and_clear(report_pdf: Path, workdir: Path):
