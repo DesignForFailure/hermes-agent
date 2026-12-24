@@ -379,13 +379,12 @@ def test_stamp_image(report_pdf: Path, sample_image: Path, workdir: Path):
 
 @pytest.fixture(scope="module")
 def shared_content_pdf(report_pdf: Path, workdir: Path) -> Path:
-    # Pages 1 and 2 are copies of one page and share its content stream.
+    # Pages 1-3 are copies of one page and share its content stream.
     out = workdir / "shared_content.pdf"
-    run("pdf_split.py", str(report_pdf), "--pages", "1,1,2", "-o", str(out))
+    run("pdf_split.py", str(report_pdf), "--pages", "1,1,1,2", "-o", str(out))
     from pypdf import PdfReader
     pages = PdfReader(str(out)).pages
-    assert (pages[0]["/Contents"].indirect_reference.idnum
-            == pages[1]["/Contents"].indirect_reference.idnum)
+    assert len({p["/Contents"].indirect_reference.idnum for p in pages[:3]}) == 1
     return out
 
 
@@ -398,14 +397,14 @@ def test_stamp_shared_content_selected_page_only(shared_content_pdf: Path, workd
     out = workdir / "stamp_shared_one.pdf"
     run("pdf_stamp.py", str(shared_content_pdf), "-o", str(out),
         "--text", "SHAREDMARK31", "--x", "150", "--y", "500", "--pages", "2")
-    assert _stamp_counts(out, "SHAREDMARK31") == [0, 1, 0]
+    assert _stamp_counts(out, "SHAREDMARK31") == [0, 1, 0, 0]
 
 
 def test_stamp_shared_content_once_per_page(shared_content_pdf: Path, workdir: Path):
     out = workdir / "stamp_shared_all.pdf"
     run("pdf_stamp.py", str(shared_content_pdf), "-o", str(out),
         "--text", "SHAREDMARK31", "--x", "150", "--y", "500")
-    assert _stamp_counts(out, "SHAREDMARK31") == [1, 1, 1]
+    assert _stamp_counts(out, "SHAREDMARK31") == [1, 1, 1, 1]
 
 
 # --------------------------------------------------------- metadata + attachments
